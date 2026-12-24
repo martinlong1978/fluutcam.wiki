@@ -410,7 +410,7 @@ A 2-D toolpath you add in the window reports an error until you pick its faces o
   2. Add a Pocket 3D toolpath to the indexed Setup and calculate it.
   3. Set the machining tolerance of both to 0.1 mm and calculate them again.
   4. Simulate the indexed Setup.
-- **Expected:** Each toolpath calculates; none fails with "the section of ... is not closed". If a level cannot be sectioned, the toolpath shows an amber triangle with "the section of the part does not close at Z ...; that level is left uncut", and the other levels are still cut. The simulation shows no cut into the part.
+- **Expected:** Each toolpath calculates; none fails with "the section of ... is not closed". If a level cannot be sectioned, the toolpath shows an amber triangle with "the section of the part does not close at Z ..." and what is cut instead. No level cuts deeper than the step-down. The simulation shows no cut into the part.
 - [ ] Pass
 
 ### UAT-TP-42 3-D roughing with a small step-down on a turned part
@@ -944,7 +944,7 @@ A 2-D toolpath you add in the window reports an error until you pick its faces o
   4. Set the side to **outside**. Calculate.
   5. Set the compensation to `computer`, the side to **inside**, and pick the first outline again. Calculate.
   6. In a copy of the `block` project, set the compensation of "Cut out" to `control`, its tabs to **off**, its ramp to **plunge** and its leads to **arc** with a radius and a length of 4 mm. Calculate all toolpaths and simulate the Setup.
-- **Expected:** Step 1 gives the error `cam.contour_2d.compensation.fit` and no path; the message gives a place in the neck. Step 3 gives the same error with places at the corners. Steps 2 and 4 give a path, with the warning `cam.contour_2d.compensation.radius`, which names the radius 3 mm. Step 5 gives a path that stays out of the neck, without either message. In step 6 the simulation reports no gouge on "Cut out".
+- **Expected:** Step 1 gives the error `cam.contour_2d.compensation.fit` and no path; the message gives a place in the neck. Step 3 gives the same error with places at the corners. Steps 2 and 4 give a path, with the warning `cam.contour_2d.compensation.radius`, which names the radius 3 mm and tells you to keep clamps 1.26 mm farther away. Step 5 gives a path that stays out of the neck, without either message. In step 6 the simulation reports no gouge on "Cut out".
 
 ### UAT-TP-100 Rotary finishing keeps thin fins and sharp edges
 
@@ -1084,4 +1084,70 @@ A 2-D toolpath you add in the window reports an error until you pick its faces o
   1. Click **Calculate all**, look at "Small diameter" in the viewport, and simulate.
   2. In `tools/shop.toml` change `overall_length` to 45, save, open the project again and click **Calculate all**.
 - **Expected:** Step 1: "Small diameter" has the warning `cam.collision.trimmed`, which names the holder and more than 50 places. Each ring round the small end is cut only where a flat of the square is up, and has a gap where a corner of the square passes under the holder. The simulation finds no contact of the holder on this toolpath. Step 2: no such warning, and every ring is whole.
+- [ ] Pass
+
+### UAT-TP-150 An outline that is in the drawing twice
+
+- **Preconditions:** A drawing `twice.dxf` with a rectangle of 100 by 60 mm and a circle of 20 mm diameter in its middle, all on one layer. Copy the rectangle and paste it in the same place, so that it is there twice. A second drawing `once.dxf` without the copy. A new project for each, with a stock 10 mm thick and a 6 mm flat tool.
+- **Steps:**
+  1. In the project with `once.dxf`, pick the whole layer for a **2D pocket** 3 mm deep, and calculate.
+  2. Do the same with `twice.dxf`, and simulate.
+  3. In the same project add a **2D optimised load** with the same pick and depth, and calculate.
+  4. Add a **Trace** with the same pick, and calculate.
+- **Expected:** Step 1: a pocket round the circle, with no message about curves. Step 2: the same pocket; the circle stands at its full height in the simulation. The warning `cam.geometry.chains_double` says that 1 copy is left out, and gives a corner of the rectangle. Step 3: the circle stands, with the same warning. Step 4: the rectangle is cut once at each level, with the same warning.
+- [ ] Pass
+
+### UAT-TP-151 Two outlines that are almost the same
+
+- **Preconditions:** As UAT-TP-150, but in `twice.dxf` the second rectangle is 99.9 by 59.9 mm about the same middle.
+- **Steps:**
+  1. Pick the whole layer for a **2D pocket** 3 mm deep, and calculate.
+  2. In the drawing move the smaller rectangle by 0.1 mm to the right, import the drawing again, and calculate.
+- **Expected:** Step 1: the error `cam.geometry.chains_near`, with a corner of the rectangle and what to do, and no toolpath. Step 2: the error `cam.geometry.chains_cross` and no toolpath.
+- [ ] Pass
+
+### UAT-TP-152 Single curves of a drawing that was not read whole
+
+- **Preconditions:** A DXF drawing with a rectangle of 60 by 40 mm on the layer `Part`. In a text editor, add a circle whose radius is the word `five` on a layer `Island`. A new project with this drawing and a 3 mm flat tool.
+- **Steps:**
+  1. Add a **2D pocket** and pick the four lines of the rectangle one by one. Calculate, and click **Post**.
+  2. Mend the radius in the drawing, import it again and calculate.
+- **Expected:** Step 1: the warning `cam.geometry.drawing_incomplete` names the layer `Island`, on the toolpath and in the window before the program is saved. The toolpath is made. Step 2: no such warning.
+- [ ] Pass
+
+### UAT-TP-153 An island that touches the outline
+
+- **Preconditions:** A DXF drawing with a rectangle of 60 by 40 mm and in it one of 10 by 15 mm that stands on the lower side of the first. A new project with this drawing and a 3 mm flat tool.
+- **Steps:**
+  1. Add a **2D pocket** with the whole layer and calculate.
+  2. In the drawing, move the small rectangle up by 5 mm. Import it again and calculate.
+- **Expected:** Step 1: the error `cam.geometry.chains_touch`, with a place on the lower side and what to do, and no toolpath. Step 2: a toolpath that goes round the island.
+
+### UAT-TP-140 Optimised load in a closed pocket
+
+- **Preconditions:** A copy of `block` in a work folder. Its pocket is closed on all sides and has an island.
+- **Steps:**
+  1. Add a **3D optimised load** toolpath on the whole part with the 6 mm flat tool, an **Optimal load** of 1.5 mm and a **Step-down** of 4 mm. Calculate and simulate it on its own.
+  2. Set the ramp to **plunge**, calculate and simulate.
+  3. Add a **2D optimised load** toolpath on the floor of the pocket with the same settings, and set **Rest from** to the previous toolpaths. Turn off the 3D toolpath, calculate and simulate.
+- **Expected:** Each time the whole pocket is cleared, also its middle, and there is no `incomplete` warning. In step 1 the tool goes down in a helix inside the pocket, in step 2 it plunges there once on each level into the material. On the way round it always takes a narrow strip: it never cuts a slot along the wall with material on both sides.
+- [ ] Pass
+
+### UAT-TP-141 Optimised load in what an earlier tool left
+
+- **Preconditions:** A copy of `block` in a work folder.
+- **Steps:**
+  1. Add a **3D pocket** toolpath on the whole part with a 20 mm flat tool, and after it a **3D optimised load** toolpath with the 6 mm flat tool, an **Optimal load** of 1.5 mm and **Rest from** set to the previous toolpaths.
+  2. Calculate both and simulate them.
+- **Expected:** The 6 mm tool cuts only what the 20 mm tool left. Where that is open to what is cleared already, the tool goes down there and moves in from the side. It does not cut a slot along the walls of the pocket.
+- [ ] Pass
+
+### UAT-TP-142 Optimised load in a channel hardly wider than the tool
+
+- **Preconditions:** A new project with a drawing of a closed rectangle of 60 x 6.4 mm, or a sketch of it, and a stock 6 mm thick.
+- **Steps:**
+  1. Add a **2D optimised load** toolpath on the rectangle, 6 mm deep, with the 6 mm flat tool and an **Optimal load** of 1.5 mm. Calculate, and look at the message.
+  2. Simulate it.
+  3. Choose a tool of 3 mm and calculate.
+- **Expected:** Step 1: the warning `cam.optimised_load_2d.incomplete` says that material is left standing, at how many places, and the size and the place of the largest. Step 2: the material is there, and the tool did not cut a slot through it. Step 3: no such warning.
 - [ ] Pass
